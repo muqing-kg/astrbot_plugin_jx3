@@ -156,19 +156,21 @@ class MessageBuilder:
         await self._deliver(event, lambda: event.send(event.plain_result(data["data"])), "文本")
 
 
-    async def T2I_image_msg(self, event: AstrMessageEvent, action):
+    async def T2I_image_msg(self, event: AstrMessageEvent, action, options: dict | None = None):
         """最终将数据渲染成图片发送"""
         data = await action()
         if data["code"] != 200:
             await self._deliver(event, lambda: event.send(event.plain_result(data["msg"])), "文本")
             return
-        options = {
+        render_options = {
             "quality": 100,
             "device_scale_factor_level": "normal",
             "full_page": True,
             "omit_background": False,
             "type": "jpeg"
         }
+        if options:
+            render_options.update(options)
         try:
             body_length = estimate_body_length(data.get("temp") or "", data["data"], self.icons)
             poem_line = await fetch_poem_line()
@@ -186,7 +188,7 @@ class MessageBuilder:
                 page_note = " · ".join(part for part in (page_note, note) if part)
             if page_note:
                 data["data"]["page_note"] = page_note
-            url = await self.html_render(data["temp"], data["data"], options=options)
+            url = await self.html_render(data["temp"], data["data"], options=render_options)
         except CredentialRuntimeError:
             raise
         except Exception as e:
@@ -757,7 +759,7 @@ class MessageBuilder:
 
     async def  zilifenbu(self, event: AstrMessageEvent, server: str, name: str, class_id: str = "1", subclass: str = ""):
         """ 资历分布 服务器 角色 [分类] """
-        return await self.T2I_image_msg(event, lambda: self.jx3api.zilifenbu(server, name, class_id, subclass))
+        return await self.T2I_image_msg(event, lambda: self.jx3api.zilifenbu(server, name, class_id, subclass), {"quality": 80})
 
     async def  waiguansousuo(self, event: AstrMessageEvent, name: str):
         """ 外观搜索 关键词 """
