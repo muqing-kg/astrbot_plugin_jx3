@@ -29,6 +29,10 @@
         object-fit: contain;
     }
 
+    .camp-chip {
+        white-space: nowrap;
+    }
+
     .meta {
         margin-top: 12px;
         color: #7a7f99;
