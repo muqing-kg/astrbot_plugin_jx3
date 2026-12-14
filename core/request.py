@@ -41,8 +41,6 @@ class APIClient:
     3. 支持异步上下文管理器 (Async Context Manager)。
     """
 
-    _SUCCESS_CODES = frozenset((200, "200", "0", 0, 1))
-
     def __init__(self, base_timeout: int = 10, ssl_verify: bool = True, proxy: str = ""):
         self.base_timeout = base_timeout
         self.ssl_verify = ssl_verify
@@ -167,9 +165,9 @@ class APIClient:
             except json.JSONDecodeError:
                 return None
         
-        # JX3API 新版信封 {"status": 200, "detail": ...}：HTTP 恒为 200，业务状态在正文。
+        # JX3API 信封 {"status": 200, "detail": ...}：HTTP 恒为 200，业务状态在正文。
         # 归一化成内部统一的 {code, msg, data}，下游 out_key="data" 与 _error/_code 判定不变。
-        if isinstance(data, dict) and "status" in data and "detail" in data and "code" not in data:
+        if isinstance(data, dict) and "status" in data and "detail" in data:
             status = data.get("status")
             detail = data.get("detail")
             if status != 200:
@@ -177,14 +175,6 @@ class APIClient:
                 return {"_error": str(detail or "接口返回错误"), "_code": status}
             return {"code": 200, "msg": "ok", "data": detail}
 
-        if isinstance(data, dict) and 'code' in data:
-            code = data.get('code')
-            # 按 JX3API 当前接口文档维护成功码白名单，上游新增成功码时需同步。
-            if code not in self._SUCCESS_CODES:
-                msg = data.get('msg') or data.get('message', '未知错误')
-                logger.error(f"API业务报错: code={code}, msg={msg}")
-                return {"_error": str(msg), "_code": code}
-        
         return data
 
     async def get(self, url: str, params: Optional[Dict] = None, out_key: Optional[str] = None) -> Any:

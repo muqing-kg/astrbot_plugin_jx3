@@ -95,21 +95,7 @@ _EQUIP_TYPE_ALIASES = {
 }
 
 
-def _chunk(items: list, size: int) -> list:
-    return [items[i:i + size] for i in range(0, len(items), size)]
 
-
-def _style_text(style: Optional[dict]) -> str:
-    """把布局数字转成 px 内联样式，字符串值原样保留。"""
-    parts = []
-    for key in ("top", "right", "bottom", "left", "width", "height", "fontSize", "lineHeight", "transform"):
-        value = (style or {}).get(key)
-        if value is None or value == "":
-            continue
-        if isinstance(value, (int, float)):
-            value = f"{value}px"
-        parts.append(f"{key}:{value}")
-    return ";".join(parts)
 
 
 
@@ -151,81 +137,6 @@ def _alias_rank_item(item: dict) -> dict:
         if item.get(target) in (None, "") and item.get(source) not in (None, ""):
             item[target] = item[source]
     return item
-
-
-_TREE_SKIP_KEYS = frozenset({
-    "icon", "iconurl", "icon_url", "image", "img", "url",
-    "showavatar", "avatar", "color", "background", "uuid", "guid",
-})
-
-_TREE_LABELS = {
-    "name": "名称", "title": "名称", "boss": "首领", "bossname": "首领",
-    "dungeon": "副本", "dungeonname": "副本", "map": "地图", "mapname": "地图",
-    "level": "层数", "levels": "层数", "count": "次数", "quality": "品质",
-    "itemname": "物品", "items": "掉落", "drops": "掉落", "rewards": "奖励",
-    "list": "列表", "data": "数据", "type": "类型", "mode": "模式",
-    "difficulty": "难度", "time": "时间", "date": "日期",
-    "server": "区服", "servername": "区服", "school": "门派",
-    "forcename": "体型", "bodyname": "体型", "campname": "阵营",
-    "tongname": "帮会", "rolename": "角色", "role": "角色",
-    "money": "金币", "price": "价格", "score": "分数", "roll": "掷点",
-    "index": "序号", "total": "总数", "note": "说明", "desc": "说明",
-}
-
-
-def _tree_scalar(value: Any) -> str:
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return str(value)
-
-
-def _tree_lines(value: Any, depth: int = 0) -> list[str]:
-    """把结构未知的接口数据按层级摊成文本行。"""
-    pad = "  " * depth
-    lines: list[str] = []
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if str(key).lower() in _TREE_SKIP_KEYS:
-                continue
-            if item in (None, "", [], {}):
-                continue
-            label = _TREE_LABELS.get(str(key).lower(), str(key))
-            if isinstance(item, (dict, list)):
-                lines.append(f"{pad}{label}：")
-                lines.extend(_tree_lines(item, depth + 1))
-            else:
-                lines.append(f"{pad}{label}：{_tree_scalar(item)}")
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            if item in (None, "", [], {}):
-                continue
-            if isinstance(item, dict):
-                if index and lines and lines[-1] != "":
-                    lines.append("")
-                lines.extend(_tree_lines(item, depth))
-            elif isinstance(item, list):
-                lines.extend(_tree_lines(item, depth))
-            else:
-                lines.append(f"{pad}· {_tree_scalar(item)}")
-    elif value not in (None, ""):
-        lines.append(f"{pad}{_tree_scalar(value)}")
-    return lines
-
-
-def _tree_rows(data: Any, limit: int = 200) -> tuple[list[list[str]], bool]:
-    """把层级文本转成两列表格行，缩进用全角空格保留。"""
-    rows: list[list[str]] = []
-    for line in _tree_lines(data):
-        stripped = line.lstrip(" ")
-        if not stripped:
-            if rows and rows[-1][0]:
-                rows.append(["", ""])
-            continue
-        indent = "　" * ((len(line) - len(stripped)) // 2)
-        label, sep, value = stripped.partition("：")
-        rows.append([indent + label, value if sep else ""])
-    # shortcut: 接口字段未公开，先按 200 行截断；官方补文档后换成专用模板
-    return rows[:limit], len(rows) > limit
 
 
 class JX3APIService:
@@ -373,23 +284,6 @@ class JX3APIService:
 
         return_data["code"] = 200
         return return_data
-
-    async def _tree_api(self, path: str, params: Dict[str, Any], title: str, subtitle: str = "") -> Dict[str, Any]:
-        """结构未公开的接口：把返回数据摊成两列表格渲染成图。"""
-        async def processor(data: Any, return_data: Dict[str, Any]) -> None:
-            rows, truncated = _tree_rows(data)
-            self._set_table(return_data, title, ["项目", "内容"], rows, subtitle, "接口返回为空")
-            if subtitle and return_data.get("data"):
-                return_data["data"]["page_meta"] = subtitle
-            if truncated and return_data.get("data"):
-                return_data["data"]["note"] = "仅显示前 200 行"
-
-        return await self._request_api(
-            path=path,
-            params=params,
-            processor=processor,
-            template="data_list.html",
-        )
 
     def _as_list(self, data: Any) -> list:
         if isinstance(data, list):
@@ -1702,22 +1596,6 @@ class JX3APIService:
         ) 
 
 
-    async def role_school(self, server: str, name: str) -> str:
-        """角色当前门派（forceName），用于标题区的门派图标；失败返回空串。"""
-        try:
-            data = await self._base_request(
-                "/role/detail",
-                params={"server": server, "name": name, "token": self.token},
-                out="data",
-            )
-        except Exception:
-            logger.exception("获取角色门派失败")
-            return ""
-        if not isinstance(data, dict):
-            return ""
-        return str(data.get("forceName") or "").strip()
-
-
     async def qiyutongji(self, name: str, server: str, limit: int) -> Dict[str, Any]:
         """奇遇统计"""
         async def processor(data: Any, return_data: Dict[str, Any]) -> None:   
@@ -1828,46 +1706,8 @@ class JX3APIService:
         ) 
 
 
-    async def raid_rewards(self, name: str = "", boss: str = "") -> Dict[str, Any]:
-        """副本掉落"""
-        params: Dict[str, Any] = {"token": self.token}
-        if name:
-            params["name"] = name
-        if boss:
-            params["boss"] = boss
-        return await self._tree_api("/raid/rewards", params, "副本掉落", " · ".join(p for p in (name, boss) if p))
-
-
-    async def raid_simulate(self, name: str = "", boss: str = "") -> Dict[str, Any]:
-        """模拟黑本"""
-        params: Dict[str, Any] = {"token": self.token}
-        if name:
-            params["name"] = name
-        if boss:
-            params["boss"] = boss
-        return await self._tree_api("/raid/simulate", params, "模拟黑本", " · ".join(p for p in (name, boss) if p))
-
-
-    async def trial_simulate(self, count: str = "", levels: str = "") -> Dict[str, Any]:
-        """试炼翻牌"""
-        count_text = str(count or "").strip()
-        if count_text and not count_text.isdigit():
-            # 允许只填层数：首个参数不是数字时按层数处理
-            levels = levels or count_text
-            count_text = ""
-        count_value = int(count_text) if count_text else 3
-        if not 1 <= count_value <= 20:
-            raise ValueError("翻牌次数仅支持 1 到 20")
-        params: Dict[str, Any] = {"token": self.token, "count": count_value}
-        levels = str(levels or "").strip()
-        if levels:
-            params["levels"] = levels
-        return await self._tree_api("/trial/simulate", params, "试炼翻牌", f"{levels} 层" if levels else "")
-
-
-    async def chengjiuchaxun(self, server:str, role:str, name:str = "") -> Dict[str, Any]:
+    async def chengjiuchaxun(self, server:str, role:str) -> Dict[str, Any]:
         """成就查询"""
-        # /role/achievement 只认 name=角色名，已不支持按成就名筛选；name 仅为兼容旧调用保留。
         async def processor(data: Any, return_data: Dict[str, Any]) -> None:   
             return_data["data"] = data
             if isinstance(return_data["data"], dict):

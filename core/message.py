@@ -884,21 +884,9 @@ class MessageBuilder:
         """ 百战"""
         return await self.T2I_image_msg(event, self.jx3api.baizhan)
 
-    async def  fubendiaoluo(self, event: AstrMessageEvent, name: str = "", boss: str = ""):
-        """ 副本掉落 [副本] [首领] """
-        return await self.T2I_image_msg(event, lambda: self.jx3api.raid_rewards(name, boss))
-
-    async def  moniheiben(self, event: AstrMessageEvent, name: str = "", boss: str = ""):
-        """ 模拟黑本 [副本] [首领] """
-        return await self.T2I_image_msg(event, lambda: self.jx3api.raid_simulate(name, boss))
-
-    async def  shilianfanpai(self, event: AstrMessageEvent, count: str = "", levels: str = ""):
-        """ 试炼翻牌 [次数] [层数] """
-        return await self.T2I_image_msg(event, lambda: self.jx3api.trial_simulate(count, levels))
-    
-    async def  chengjiu(self, event: AstrMessageEvent, server:str, role:str, name:str = ""):
+    async def  chengjiu(self, event: AstrMessageEvent, server:str, role:str):
         """ 成就 服务器 角色"""
-        return await self.T2I_image_msg(event, lambda: self.jx3api.chengjiuchaxun(server,role,name))
+        return await self.T2I_image_msg(event, lambda: self.jx3api.chengjiuchaxun(server,role))
 
     async def  jueshe(self, event: AstrMessageEvent,server: str, name: str):
         """ 角色 服务器 名称 """
